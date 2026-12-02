@@ -27,6 +27,7 @@ const clamp01 = v => Math.max(0,Math.min(1,v));
 const state = {
   running:false, started:false, score:0, day:1, lives:3, served:0, quota:6,
   customers:[], bowl:[], selected:0, spawnTimer:0, elapsed:0, cameraShake:0,
+  combo:0, rushWarned:false, rushUntil:0,
   mouse:{x:0,y:0}, cheatFrame:0
 };
 
@@ -78,7 +79,7 @@ function radialSpriteTexture(){
     ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
   });
 }
-let particleTexture;
+let particleTexture, blobTexture, blobMaterial, streetCat;
 function makeTextSprite(text,color='#ffe8b0'){
   const tex=canvasTexture(512,150,(ctx,w,h)=>{
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 58px Cairo, Inter, sans-serif';
@@ -93,6 +94,12 @@ function init(){
   clock=new THREE.Clock();
   raycaster=new THREE.Raycaster(); pointer=new THREE.Vector2();
   particleTexture=radialSpriteTexture();
+  blobTexture=canvasTexture(128,128,(ctx,w,h)=>{
+    const g=ctx.createRadialGradient(w/2,h/2,4,w/2,h/2,w/2);
+    g.addColorStop(0,'rgba(0,0,0,.48)');g.addColorStop(.55,'rgba(0,0,0,.25)');g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  });
+  blobMaterial=new THREE.MeshBasicMaterial({map:blobTexture,transparent:true,depthWrite:false});
   const canvas=$('scene');
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,innerWidth<900?1.1:1.25));
@@ -305,8 +312,50 @@ function makeOrderBubble(order){
 }
 function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 
+function blobShadow(sx=1,sz=.55){
+  const b=new THREE.Mesh(new THREE.PlaneGeometry(1,1),blobMaterial);
+  b.rotation.x=-Math.PI/2;b.position.y=.018;b.scale.set(sx,sz,1);b.renderOrder=-1;return b;
+}
+function buildStreetProps(){
+  const wood=material(0x6b351c,.72), plastic=physical(0xd7193f,.35,.05,.4), cardboard=material(0x9a6a38,.82);
+  for(const [x,z] of [[-5.0,.75],[-5.35,1.15],[4.95,.85]]){
+    const crate=mesh(new THREE.BoxGeometry(.55,.38,.45),wood,x,.19,z);
+    const slat=mesh(new THREE.BoxGeometry(.59,.045,.48),material(0x3c1e10,.7),x,.31,z,false);
+    scene.add(crate,slat);
+  }
+  for(const [x,z,c] of [[-4.55,1.42,0xd8c49c],[-4.28,1.18,0xb99b72],[4.55,1.32,0xd8c49c]]){
+    const sack=mesh(new THREE.SphereGeometry(.34,16,10),material(c,.92),x,.25,z);
+    sack.scale.y=.72;scene.add(sack);
+  }
+  for(const side of [-1,1]){
+    const x=side*5.65,z=2.75;
+    const table=mesh(new THREE.CylinderGeometry(.38,.34,.08,20),physical(0x2f9aa5,.28,.35,.5),x,.52,z);
+    const leg=mesh(new THREE.CylinderGeometry(.035,.035,.48,8),material(0x333944,.5,.4),x,.27,z);
+    scene.add(table,leg);
+    for(const dx of [-.55,.55]){
+      const chair=new THREE.Group();chair.position.set(x+dx,0,z+.28*side);
+      chair.add(mesh(new THREE.BoxGeometry(.42,.07,.42),plastic,0,.34,0));
+      chair.add(mesh(new THREE.BoxGeometry(.42,.48,.06),plastic,0,.66,-.18));
+      for(const lx of [-.15,.15])for(const lz of [-.15,.15])chair.add(mesh(new THREE.CylinderGeometry(.018,.018,.34,6),material(0x27313a,.55,.3),lx,.17,lz));
+      chair.rotation.y=side*.35;scene.add(chair);
+    }
+    for(let i=0;i<3;i++){
+      const glass=mesh(new THREE.CylinderGeometry(.045,.035,.11,10),material(0xc46b2d,.16,.05,0xff7c24,.28),x+rand(-.18,.18),.61,z+rand(-.14,.14),false);
+      scene.add(glass);
+    }
+  }
+  const catGroup=new THREE.Group();catGroup.position.set(4.7,.02,3.85);catGroup.rotation.y=-.55;
+  const catMat=material(0x18120f,.82);
+  const catBody=mesh(new THREE.CapsuleGeometry(.11,.34,4,10),catMat,0,.18,0);catBody.rotation.z=Math.PI/2;
+  const catHead=mesh(new THREE.SphereGeometry(.12,12,8),catMat,.25,.24,0);
+  const earL=mesh(new THREE.ConeGeometry(.045,.1,4),catMat,.24,.36,.05);const earR=earL.clone();earR.position.z=-.05;
+  const tail=mesh(new THREE.TorusGeometry(.18,.025,6,16,Math.PI*1.25),catMat,-.22,.28,0);tail.rotation.set(Math.PI/2,0,.6);
+  catGroup.add(blobShadow(.55,.28),catBody,catHead,earL,earR,tail);catGroup.userData.tail=tail;scene.add(catGroup);streetCat=catGroup;
+}
 function buildAmbientLife(){
   for(let i=0;i<9;i++) traffic.push(makeCar(i));
+  for(let i=0;i<3;i++) traffic.push(makeScooter(i));
+  buildStreetProps();
   for(let i=0;i<7;i++){
     const p=makePerson({pedestrian:true});
     p.position.set(rand(-25,25),0,pick([-2.7,-10.4,3.8]));
@@ -330,6 +379,7 @@ function makeCar(i){
   for(const x of [-.62,.62])for(const z of [-.42,.42]){
     const wh=mesh(new THREE.CylinderGeometry(.18,.18,.12,18),material(0x090b0e,.6,.2),x,.25,z); wh.rotation.x=Math.PI/2; g.add(wh);
   }
+  g.add(blobShadow(2.15,1.05));
   const dir=i%2?-1:1;
   const lightColor=dir>0?0xfff4bd:0xff3b42;
   for(const z of [-.28,.28]){
@@ -339,6 +389,22 @@ function makeCar(i){
   if(dir<0)g.rotation.y=Math.PI;
   g.userData={speed:rand(5.5,10)*dir,lane:dir>0?-5.35:-9.05,honk:Math.random()};
   scene.add(g); return g;
+}
+function makeScooter(i){
+  const g=new THREE.Group();
+  const dir=i%2?-1:1;
+  const frame=mesh(new THREE.BoxGeometry(.75,.08,.12),material(0xd7193f,.35,.45),0,.38,0);
+  const seat=mesh(new THREE.BoxGeometry(.36,.09,.2),material(0x17191e,.55),-.12,.52,0);
+  const box=mesh(new THREE.BoxGeometry(.34,.34,.34),material(0xffcf54,.65),-.42,.68,0);
+  const riderBody=mesh(new THREE.CapsuleGeometry(.14,.34,4,10),material(pick([0x2d9cdb,0x27ae60,0xf2994a]),.62),.08,.83,0);
+  const riderHead=mesh(new THREE.SphereGeometry(.12,14,10),material(pick([0x8d5524,0xc68642,0xd9a066]),.58),.1,1.18,0);
+  const helmet=mesh(new THREE.SphereGeometry(.125,14,8,0,Math.PI*2,0,Math.PI/2),material(0xeceff4,.32,.3),.1,1.21,0);
+  g.add(blobShadow(1.05,.42),frame,seat,box,riderBody,riderHead,helmet);
+  for(const x of [-.38,.42]){const wh=mesh(new THREE.CylinderGeometry(.14,.14,.07,14),material(0x090b0e,.6,.2),x,.22,0);wh.rotation.x=Math.PI/2;g.add(wh)}
+  const lamp=mesh(new THREE.SphereGeometry(.045,8,6),material(dir>0?0xfff4bd:0xff3b42,.1,0,dir>0?0xfff4bd:0xff3b42,4),dir*.5,.42,0,false);g.add(lamp);
+  g.position.set(rand(-36,36),0,dir>0?-4.55:-8.55);if(dir<0)g.rotation.y=Math.PI;
+  g.userData={speed:rand(8,13)*dir,lane:g.position.z,honk:rand(2,8)};
+  scene.add(g);return g;
 }
 function makePerson(opts={}){
   const g=new THREE.Group();
@@ -361,7 +427,7 @@ function makePerson(opts={}){
   armL.rotation.z=.18;armR.rotation.z=-.18;
   const handL=mesh(new THREE.SphereGeometry(.06,10,8),material(skin,.6),-.36,.78,0);
   const handR=handL.clone();handR.position.x=.36;
-  g.add(body,head,hair,eyeL,eyeR,legL,legR,armL,armR,handL,handR);
+  g.add(blobShadow(.68,.36),body,head,hair,eyeL,eyeR,legL,legR,armL,armR,handL,handR);
   g.userData={armL,armR,legL,legR,head,phase:Math.random()*10};
   return g;
 }
@@ -410,7 +476,7 @@ function startGame(){
   startDay(); toast('يلا بينا — أول زبون جاي!', 'good');
 }
 function startDay(){
-  state.served=0;state.quota=5+state.day*2;state.elapsed=0;state.spawnTimer=.3;state.bowl=[];
+  state.served=0;state.quota=5+state.day*2;state.elapsed=0;state.spawnTimer=.3;state.bowl=[];state.combo=0;state.rushWarned=false;state.rushUntil=0;
   state.customers.forEach(c=>scene.remove(c.model));departing.forEach(c=>scene.remove(c.model));
   state.customers=[];departing=[];state.selected=0;updateBowl();updateHUD();renderOrders();
 }
@@ -426,13 +492,18 @@ function spawnCustomer(){
   const occupied=new Set(state.customers.map(c=>c.slot));
   const slot=[0,1,2].find(s=>!occupied.has(s));
   if(slot==null)return;
-  const model=makePerson(); model.position.set(8.5,0,4.5); model.rotation.y=Math.PI*.84;
+  const critic=Math.random()<Math.min(.18,.07+state.day*.015);
+  const model=makePerson({shirt:critic?0xf2c94c:undefined}); model.position.set(8.5,0,4.5); model.rotation.y=Math.PI*.84;
   model.userData.type='customer'; model.traverse(o=>o.userData.root=model);
   const order=makeOrder();
   const bubble=makeOrderBubble(order);bubble.position.set(0,2.32,0);model.add(bubble);
+  if(critic){
+    const badge=mesh(new THREE.CylinderGeometry(.09,.09,.025,18),material(0xffd65a,.25,.55,0xffb600,.45),0,1.35,.25,false);badge.rotation.x=Math.PI/2;model.add(badge);
+  }
   scene.add(model);
   const i=Math.floor(Math.random()*NAMES.length);
-  const c={model,slot,order,name:NAMES[i],ar:AR_NAMES[i],patience:Math.max(15,29-state.day*1.8)*1000,born:performance.now(),status:'arriving',happy:false,index:state.customers.length};
+  const basePatience=Math.max(15,29-state.day*1.8)*1000;
+  const c={model,slot,order,critic,name:critic?'Food Critic':NAMES[i],ar:critic?'الناقد':AR_NAMES[i],patience:basePatience*(critic?.78:1),born:performance.now(),status:'arriving',happy:false,index:state.customers.length};
   model.userData.customerIndex=state.customers.length;
   state.customers.push(c);
   if(state.selected==null)state.selected=0;
@@ -444,7 +515,12 @@ function addIngredient(ing){
   if(!state.running)return;
   if(state.bowl.length>=6){toast('الطبق مليان — قدّم أو امسح!','bad');playTone(150,.08,'sawtooth',.08);return}
   state.bowl.push(ing);updateBowl();
-  spawnBurst(new THREE.Vector3(0,2.08,1.02),ing.color,14,.8);
+  const pot=potGroups.find(p=>p.userData.ing.id===ing.id);
+  const start=new THREE.Vector3();
+  if(pot)pot.getWorldPosition(start);else start.set(0,1.8,-.2);
+  start.y+=.28;
+  spawnScoop(start,new THREE.Vector3(0,2.08,1.02),ing.color);
+  spawnBurst(new THREE.Vector3(0,2.08,1.02),ing.color,10,.65);
   state.cameraShake=Math.max(state.cameraShake,.035);
   playTone(280+state.bowl.length*65,.07,'triangle',.07);
   potGroups.find(p=>p.userData.ing.id===ing.id)?.scale.setScalar(1.12);
@@ -469,15 +545,17 @@ function serveBowl(){
   serveBell.scale.setScalar(1.2);setTimeout(()=>serveBell.scale.setScalar(1),130);
   if(want===got){
     const remain=clamp01(1-(performance.now()-c.born)/c.patience);
-    const tip=Math.round(remain*25), pts=60+tip+state.day*5;
+    state.combo++;
+    const tip=Math.round(remain*25), comboBonus=Math.max(0,state.combo-1)*8;
+    const pts=(60+tip+state.day*5+comboBonus)*(c.critic?2:1);
     state.score+=pts;state.served++;state.customers.splice(idx,1);
     leaveCustomer(c,true);state.selected=0;state.bowl=[];updateBowl();updateHUD();
     spawnText(`+${pts} جنيه`,c.model.position.clone().add(new THREE.Vector3(0,2.2,0)),'#6dffc8');
-    spawnBurst(c.model.position.clone().add(new THREE.Vector3(0,1.5,0)),0x52ffb8,30,1.5);
-    toast(`برفكت كشري! +${pts} — إكرامية ${tip}`,'good');successSound();
+    spawnBurst(c.model.position.clone().add(new THREE.Vector3(0,1.5,0)),c.critic?0xffd65a:0x52ffb8,c.critic?44:30,c.critic?1.9:1.5);
+    toast(c.critic?`الناقد انبهر! +${pts} — دبل`:`برفكت كشري! +${pts} — إكرامية ${tip}${state.combo>1?' — سلسلة '+state.combo:''}`,'good');successSound();
     if(state.served>=state.quota)endDay(true);
   }else{
-    state.score=Math.max(0,state.score-12);state.bowl=[];updateBowl();updateHUD();
+    state.score=Math.max(0,state.score-12);state.combo=0;state.bowl=[];updateBowl();updateHUD();
     state.cameraShake=.24;spawnBurst(new THREE.Vector3(0,2.05,1.02),0xff3048,22,1.1);
     toast('الطلب غلط! الزبون زعلان','bad');playTone(92,.24,'sawtooth',.12);
   }
@@ -509,13 +587,14 @@ function showOverlay(title,text,button){
 function updateHUD(){
   $('score').textContent=state.score;$('day').textContent=state.day;$('served').textContent=state.served;$('quota').textContent=state.quota;
   $('lives').textContent='❤'.repeat(Math.max(0,state.lives))+'♡'.repeat(Math.max(0,3-state.lives));
+  if($('combo'))$('combo').textContent=state.combo;
 }
 function renderOrders(){
   const el=$('orders');el.innerHTML='';
   state.customers.forEach((c,i)=>{
     const left=clamp01(1-(performance.now()-c.born)/c.patience);
     const d=document.createElement('div');d.className='order'+(i===state.selected?' selected':'')+(left<.28?' angry':'');
-    d.innerHTML=`<div class="row"><span class="name">${c.name}</span><span class="wait">${c.ar} مستني</span></div>
+    d.innerHTML=`<div class="row"><span class="name">${c.critic?'CRITIC — ':''}${c.name}</span><span class="wait">${c.ar} مستني</span></div>
       <div class="items">${c.order.map(o=>`<span class="chip" style="border-color:${o.css}66"><i style="--c:${o.css}"></i>${o.ar}</span>`).join('')}</div>
       <div class="patience"><div style="transform:scaleX(${left})"></div></div>`;
     d.onclick=()=>selectCustomer(i);el.appendChild(d);
@@ -526,6 +605,18 @@ function toast(text,cls=''){
   const t=$('toast');t.textContent=text;t.className='show '+cls;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',2100);
 }
 
+function spawnScoop(start,end,color){
+  const flight=.48;
+  for(let i=0;i<9;i++){
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:particleTexture,color,transparent:true,opacity:.95,depthWrite:false,blending:THREE.AdditiveBlending}));
+    sp.position.copy(start).add(new THREE.Vector3(rand(-.06,.06),rand(-.03,.05),rand(-.06,.06)));
+    sp.scale.setScalar(rand(.065,.13));
+    const vel=end.clone().sub(start).divideScalar(flight);
+    vel.y+=4.9*flight;vel.x+=rand(-.22,.22);vel.z+=rand(-.12,.12);
+    sp.userData={life:flight+rand(.02,.16),max:flight,vel,gravity:true};
+    scene.add(sp);textBursts.push(sp);
+  }
+}
 function spawnBurst(pos,color,count=12,power=1){
   for(let i=0;i<count;i++){
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:particleTexture,color,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}));
@@ -570,7 +661,8 @@ function updateCustomers(dt,now){
     if(!state.customers.length)state.spawnTimer=Math.min(state.spawnTimer,.12);
     if(state.spawnTimer<=0){
       spawnCustomer();
-      state.spawnTimer=Math.max(2.6,6.2-state.day*.45)+rand(0,1.5);
+      const rushing=state.rushUntil>state.elapsed;
+      state.spawnTimer=(rushing?Math.max(1.15,2.6-state.day*.16):Math.max(2.6,6.2-state.day*.45))+rand(0,rushing?.55:1.5);
     }
   }
   for(let i=state.customers.length-1;i>=0;i--){
@@ -584,7 +676,7 @@ function updateCustomers(dt,now){
       const left=1-(now-c.born)/c.patience;
       if(left<.28){c.model.rotation.y=Math.PI*(.72+Math.sin(now*.012)*.03);c.model.position.x+=Math.sin(now*.03)*.003}
       if(left<=0){
-        state.customers.splice(i,1);leaveCustomer(c,false);state.lives--;updateHUD();state.cameraShake=.28;
+        state.customers.splice(i,1);leaveCustomer(c,false);state.lives--;state.combo=0;updateHUD();state.cameraShake=.28;
         toast('زبون مشي زعلان! -1 قلب','bad');playTone(80,.35,'sawtooth',.11);
         if(state.lives<=0)gameOver();
       }
@@ -631,7 +723,7 @@ function updateParticles(dt){
   if(Math.random()<.24)spawnSteam(pick(steamSources).pos);
   for(let i=textBursts.length-1;i>=0;i--){
     const p=textBursts[i];p.userData.life-=dt;
-    if(p.userData.vel)p.position.addScaledVector(p.userData.vel,dt);
+    if(p.userData.vel){if(p.userData.gravity)p.userData.vel.y-=9.8*dt;p.position.addScaledVector(p.userData.vel,dt)}
     if(p.material){p.material.opacity=Math.max(0,p.userData.life/(p.userData.max||1.6))*(p.userData.steam?.22:1);p.scale.multiplyScalar(1+dt*(p.userData.steam?.65:.15))}
     if(p.userData.life<=0){scene.remove(p);textBursts.splice(i,1)}
   }
@@ -655,14 +747,16 @@ function adaptQuality(dt){
 }
 
 function updateCamera(t,dt){
-  const target=new THREE.Vector3(0,1.25,.15);
+  const focus=state.customers[state.selected]?.model.position.x||0;
+  const target=new THREE.Vector3(focus*.08,1.25,.15);
   if(!state.started){
     const a=t*.12;
     camera.position.set(Math.sin(a)*8.5,3.6+Math.sin(t*.5)*.25,Math.cos(a)*8.5);
   }else{
-    camera.position.x+= (state.mouse.x*.85-camera.position.x)*dt*2.2;
-    camera.position.y+= (5.55-state.mouse.y*.3-camera.position.y)*dt*2.2;
-    camera.position.z+= (13.6-camera.position.z)*dt*2.2;
+    const cinematicX=Math.sin(t*.17)*.24+focus*.07;
+    camera.position.x+= (state.mouse.x*.85+cinematicX-camera.position.x)*dt*2.2;
+    camera.position.y+= (5.55-state.mouse.y*.3+Math.sin(t*.23)*.08-camera.position.y)*dt*2.2;
+    camera.position.z+= (13.6+Math.sin(t*.13)*.22-camera.position.z)*dt*2.2;
   }
   if(state.cameraShake>0){
     camera.position.x+=rand(-1,1)*state.cameraShake;camera.position.y+=rand(-1,1)*state.cameraShake*.55;
@@ -677,6 +771,10 @@ function animate(){
   const rawDt=clock.getDelta(), dt=Math.min(.05,rawDt), now=performance.now(), t=clock.elapsedTime;
   if(state.running){
     state.elapsed+=dt;
+    if(!state.rushWarned&&state.elapsed>DAY_LENGTH*.42){
+      state.rushWarned=true;state.rushUntil=state.elapsed+14;state.cameraShake=Math.max(state.cameraShake,.12);
+      spawnCustomer();spawnCustomer();toast('ساعة الذروة! زبائن كتير جايين','bad');playTone(240,.12,'square',.07);setTimeout(()=>playTone(310,.12,'square',.06),130);
+    }
     $('clock').textContent=Math.max(0,Math.ceil(DAY_LENGTH-state.elapsed));
     if(state.elapsed>=DAY_LENGTH){
       if(state.served>=state.quota)endDay(true);else{
@@ -688,6 +786,7 @@ function animate(){
   updateCustomers(dt,now);updateTraffic(dt);updateParticles(dt);updateCamera(t,dt);
   cartGroup.position.y=Math.sin(t*1.4)*.012;
   if(cartGroup.userData.vendor)animatePerson(cartGroup.userData.vendor,dt,.55);
+  if(streetCat?.userData.tail){streetCat.userData.tail.rotation.z=.6+Math.sin(t*2.4)*.18;streetCat.position.y=.02+Math.sin(t*1.7)*.008}
   steamSources.forEach((s,i)=>{s.pos.y=2.02+Math.sin(t*2+i)*.015});
   adaptQuality(rawDt);
   if(qualityLevel===0)renderer.render(scene,camera);else composer.render();
