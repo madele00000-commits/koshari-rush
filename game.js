@@ -28,12 +28,14 @@ const state = {
   running:false, started:false, score:0, day:1, lives:3, served:0, quota:6,
   customers:[], bowl:[], selected:0, spawnTimer:0, elapsed:0, cameraShake:0,
   combo:0, rushWarned:false, rushUntil:0,
+  camYaw:0, camPitch:0, camZoom:1,
   mouse:{x:0,y:0}, cheatFrame:0
 };
 
 let renderer, scene, camera, composer, clock, raycaster, pointer, bloomPass;
 let qualityLevel=2, frameCost=16, qualityTimer=0;
-let cartGroup, bowlGroup, potGroups=[], serveBell, clearCrate, traffic=[], pedestrians=[], particles=[], textBursts=[], steamSources=[], departing=[];
+let cartGroup, bowlGroup, potGroups=[], serveBell, clearCrate, traffic=[], pedestrians=[], particles=[], textBursts=[], steamSources=[], departing=[], selectionRing, cartPointLight;
+let cameraDragging=false,lastDragX=0,lastDragY=0;
 let audioCtx=null, ambientGain=null;
 
 function material(color, roughness=.55, metalness=0, emissive=0, intensity=0){
@@ -124,6 +126,8 @@ function init(){
   composer.addPass(new OutputPass());
 
   buildLights(); buildCity(); buildCart(); buildAmbientLife(); buildUI();
+  selectionRing=new THREE.Mesh(new THREE.TorusGeometry(.48,.035,10,48),new THREE.MeshBasicMaterial({color:0x35f4ff,transparent:true,opacity:.82,blending:THREE.AdditiveBlending,depthWrite:false}));
+  selectionRing.rotation.x=Math.PI/2;selectionRing.position.y=.045;selectionRing.visible=false;scene.add(selectionRing);
   addEvents();
   $('loading').style.opacity='0';
   setTimeout(()=>$('loading').remove(),550);
@@ -139,7 +143,7 @@ function buildLights(){
   scene.add(moon);
   const cartLight=new THREE.PointLight(0xffa33c,2.7,10,1.6);
   cartLight.position.set(0,3.1,1.1);
-  scene.add(cartLight);
+  scene.add(cartLight);cartPointLight=cartLight;
   const neonCyan=new THREE.PointLight(0x20c9ff,2.8,13,2); neonCyan.position.set(-5.5,3.8,-4); scene.add(neonCyan);
   const neonPink=new THREE.PointLight(0xff2f83,2.3,12,2); neonPink.position.set(5.7,3.2,-5); scene.add(neonPink);
   for(const x of [-8,8]){
@@ -369,6 +373,13 @@ function buildAmbientLife(){
   const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xffc27a,size:.025,transparent:true,opacity:.22,depthWrite:false}));
   dust.userData.isDust=true; scene.add(dust); particles.push(dust);
 }
+function addLightTrail(g,dir,color,length=1.35,zs=[-.28,.28]){
+  const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false});
+  zs.forEach(z=>{
+    const trail=new THREE.Mesh(new THREE.BoxGeometry(length,.028,.055),mat);
+    trail.position.set(-dir*(length*.72),.48,z);g.add(trail);
+  });
+}
 function makeCar(i){
   const g=new THREE.Group();
   const color=pick([0xd94848,0x2d9cdb,0xf2c94c,0xeceff4,0x27ae60,0xbb6bd9,0x111827]);
@@ -385,6 +396,7 @@ function makeCar(i){
   for(const z of [-.28,.28]){
     const lamp=mesh(new THREE.SphereGeometry(.06,8,6),material(lightColor,.1,0,lightColor,4),dir*.98,.48,z,false); g.add(lamp);
   }
+  addLightTrail(g,dir,lightColor,1.65,[-.28,.28]);
   g.position.set(rand(-36,36),0,dir>0?-5.35:-9.05);
   if(dir<0)g.rotation.y=Math.PI;
   g.userData={speed:rand(5.5,10)*dir,lane:dir>0?-5.35:-9.05,honk:Math.random()};
@@ -402,6 +414,7 @@ function makeScooter(i){
   g.add(blobShadow(1.05,.42),frame,seat,box,riderBody,riderHead,helmet);
   for(const x of [-.38,.42]){const wh=mesh(new THREE.CylinderGeometry(.14,.14,.07,14),material(0x090b0e,.6,.2),x,.22,0);wh.rotation.x=Math.PI/2;g.add(wh)}
   const lamp=mesh(new THREE.SphereGeometry(.045,8,6),material(dir>0?0xfff4bd:0xff3b42,.1,0,dir>0?0xfff4bd:0xff3b42,4),dir*.5,.42,0,false);g.add(lamp);
+  addLightTrail(g,dir,dir>0?0xfff4bd:0xff3b42,.85,[0]);
   g.position.set(rand(-36,36),0,dir>0?-4.55:-8.55);if(dir<0)g.rotation.y=Math.PI;
   g.userData={speed:rand(8,13)*dir,lane:g.position.z,honk:rand(2,8)};
   scene.add(g);return g;
@@ -445,9 +458,17 @@ function addEvents(){
   addEventListener('resize',()=>{
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);
   });
-  addEventListener('pointermove',e=>{state.mouse.x=(e.clientX/innerWidth-.5)*2;state.mouse.y=(e.clientY/innerHeight-.5)*2});
+  addEventListener('contextmenu',e=>{if(e.target===renderer.domElement)e.preventDefault()});
+  addEventListener('pointermove',e=>{
+    if(cameraDragging){
+      state.camYaw=THREE.MathUtils.clamp(state.camYaw-(e.clientX-lastDragX)*.004,-1.05,1.05);
+      state.camPitch=THREE.MathUtils.clamp(state.camPitch+(e.clientY-lastDragY)*.006,-.65,.8);
+    }
+    lastDragX=e.clientX;lastDragY=e.clientY;
+    state.mouse.x=(e.clientX/innerWidth-.5)*2;state.mouse.y=(e.clientY/innerHeight-.5)*2;
+  });
   addEventListener('pointerdown',e=>{
-    if(!state.running)return;
+    if(!state.running||e.target!==renderer.domElement)return;
     pointer.x=(e.clientX/innerWidth)*2-1;pointer.y=-(e.clientY/innerHeight)*2+1;
     raycaster.setFromCamera(pointer,camera);
     const hits=raycaster.intersectObjects(scene.children,true);
@@ -458,12 +479,19 @@ function addEvents(){
       if(root?.userData.type==='clear'){clearBowl();return}
       if(root?.userData.type==='customer'){selectCustomer(root.userData.customerIndex);return}
     }
+    cameraDragging=true;lastDragX=e.clientX;lastDragY=e.clientY;
   });
+  addEventListener('pointerup',()=>cameraDragging=false);
+  addEventListener('pointercancel',()=>cameraDragging=false);
   addEventListener('keydown',e=>{
     if(e.key>='1'&&e.key<='8') addIngredient(INGREDIENTS[Number(e.key)-1]);
     if(e.code==='Space'){e.preventDefault();serveBowl()}
     if(e.key==='Backspace'||e.key==='Delete') clearBowl();
     if(e.key.toLowerCase()==='q')selectCustomer(0);if(e.key.toLowerCase()==='w')selectCustomer(1);if(e.key.toLowerCase()==='e')selectCustomer(2);
+    if(e.key==='ArrowLeft')state.camYaw=THREE.MathUtils.clamp(state.camYaw+.11,-1.05,1.05);
+    if(e.key==='ArrowRight')state.camYaw=THREE.MathUtils.clamp(state.camYaw-.11,-1.05,1.05);
+    if(e.key==='+'||e.key==='=')state.camZoom=THREE.MathUtils.clamp(state.camZoom-.06,.78,1.28);
+    if(e.key==='-'||e.key==='_')state.camZoom=THREE.MathUtils.clamp(state.camZoom+.06,.78,1.28);
   });
 }
 
@@ -753,10 +781,14 @@ function updateCamera(t,dt){
     const a=t*.12;
     camera.position.set(Math.sin(a)*8.5,3.6+Math.sin(t*.5)*.25,Math.cos(a)*8.5);
   }else{
-    const cinematicX=Math.sin(t*.17)*.24+focus*.07;
-    camera.position.x+= (state.mouse.x*.85+cinematicX-camera.position.x)*dt*2.2;
-    camera.position.y+= (5.55-state.mouse.y*.3+Math.sin(t*.23)*.08-camera.position.y)*dt*2.2;
-    camera.position.z+= (13.6+Math.sin(t*.13)*.22-camera.position.z)*dt*2.2;
+    const radius=13.6*state.camZoom;
+    const yaw=state.camYaw+Math.sin(t*.17)*.018;
+    const desiredX=Math.sin(yaw)*radius+focus*.07+state.mouse.x*.42;
+    const desiredZ=Math.cos(yaw)*radius+Math.sin(t*.13)*.22;
+    const desiredY=5.55+state.camPitch-state.mouse.y*.3+Math.sin(t*.23)*.08;
+    camera.position.x+=(desiredX-camera.position.x)*dt*2.2;
+    camera.position.y+=(desiredY-camera.position.y)*dt*2.2;
+    camera.position.z+=(desiredZ-camera.position.z)*dt*2.2;
   }
   if(state.cameraShake>0){
     camera.position.x+=rand(-1,1)*state.cameraShake;camera.position.y+=rand(-1,1)*state.cameraShake*.55;
@@ -786,6 +818,12 @@ function animate(){
   updateCustomers(dt,now);updateTraffic(dt);updateParticles(dt);updateCamera(t,dt);
   cartGroup.position.y=Math.sin(t*1.4)*.012;
   if(cartGroup.userData.vendor)animatePerson(cartGroup.userData.vendor,dt,.55);
+  if(cartPointLight)cartPointLight.intensity=2.7+Math.sin(t*7.3)*.12+(state.rushUntil>state.elapsed?Math.sin(t*24)*.25:0);
+  const selectedCustomer=state.customers[state.selected];
+  if(selectionRing){
+    selectionRing.visible=!!selectedCustomer&&state.running;
+    if(selectedCustomer){selectionRing.position.x=selectedCustomer.model.position.x;selectionRing.position.z=selectedCustomer.model.position.z;selectionRing.scale.setScalar(1+Math.sin(t*5)*.08)}
+  }
   if(streetCat?.userData.tail){streetCat.userData.tail.rotation.z=.6+Math.sin(t*2.4)*.18;streetCat.position.y=.02+Math.sin(t*1.7)*.008}
   steamSources.forEach((s,i)=>{s.pos.y=2.02+Math.sin(t*2+i)*.015});
   adaptQuality(rawDt);

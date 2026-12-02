@@ -27,6 +27,8 @@ A chaotic, fast-paced Egyptian street-food restaurant game rebuilt as a cinemati
 | Click / tap ingredient pots or bottom buttons | Add a layer |
 | `1`–`8` | Add ingredients by keyboard |
 | Click a customer or press `Q/W/E` | Select a waiting customer |
+| Drag empty street or use arrow keys | Orbit the cinematic camera |
+| `+` / `-` | Zoom the camera |
 | `Space` or the bell | Serve the bowl |
 | `Backspace` / `Delete` | Clear the bowl |
 
