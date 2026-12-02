@@ -26,10 +26,16 @@ var quota := 6
 var combo := 0
 var elapsed := 0.0
 var spawn_timer := 0.0
+var rush_warned := false
+var rush_until := 0.0
+var cam_yaw := 0.0
+var cam_pitch := 0.0
+var cam_zoom := 1.0
 var selected := 0
 var bowl: Array = []
 var customers: Array = []
 var cars: Array = []
+var walkers: Array = []
 var steam: Array = []
 var bowl_visuals: Array = []
 var selection_ring: MeshInstance3D
@@ -103,6 +109,10 @@ func build_world() -> void:
  box(self,Vector3(34,.12,25),mat(c("#111827"),.9),Vector3(0,-.08,0))
  box(self,Vector3(34,.04,5.8),mat(c("#080b12"),.72),Vector3(0,.01,-3.9))
  for x in range(-15,16,5): box(self,Vector3(2.4,.025,.09),mat(c("#ffd76a"),.4,0,c("#ffd76a"),.8),Vector3(x,.04,-3.9))
+ for i in range(8):
+  var rc:Color=[c("#22e6ff"),c("#ff2f95"),c("#ffd166")][i%3]
+  var rm := mat(Color(rc.r,rc.g,rc.b,.12),.18,.45,rc,.28); rm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  box(self,Vector3(1.8,.018,3.8),rm,Vector3(-12+i*3.4,.045,-3.85))
 
  build_buildings()
  build_cart()
@@ -141,6 +151,9 @@ func build_cart() -> void:
  for i in range(10):
   var stripe := box(cart,Vector3(.7,.12,2.65),mat(c("#d7193f") if i%2==0 else c("#ffd166"),.7),Vector3(-3.15+i*.7,3.38,.0))
   stripe.rotation_degrees.x=-7
+ for i in range(9):
+  var bc:Color=c("#ffd166") if i%2==0 else c("#35f4ff")
+  sphere(cart,.055,mat(bc,.25,0,bc,2.2),Vector3(-3.0+i*.75,3.06,1.05))
  for i in range(8):
   var ing:Dictionary=INGREDIENTS[i]
   var x: float = -2.8 + (i%4)*1.85
@@ -174,7 +187,7 @@ func build_street_life() -> void:
  for i in range(5): spawn_car(i)
  for i in range(7):
   var ped := make_person([Color8(190,70,95),Color8(40,145,120),Color8(65,100,210),Color8(210,145,55)][i%4],Color8(30,45,80))
-  ped.position=Vector3(rng.randf_range(-15,15),0,rng.randf_range(-6.5,5.8)); ped.scale=Vector3.ONE*.82; add_child(ped)
+  ped.position=Vector3(rng.randf_range(-15,15),0,rng.randf_range(-6.5,5.8)); ped.scale=Vector3.ONE*.82; ped.set_meta("speed",rng.randf_range(.35,.8)*(1 if i%2==0 else -1)); add_child(ped); walkers.append(ped)
 
 func spawn_car(i:int) -> void:
  var car := Node3D.new(); var dir := 1 if i%2==0 else -1
@@ -183,6 +196,8 @@ func spawn_car(i:int) -> void:
  box(car,Vector3(1.1,.38,.78),mat(c("#111827"),.18,.35),Vector3(-.05,.82,0))
  box(car,Vector3(.08,.13,.18),mat(c("#fff4b8"),.2,0,c("#fff4b8"),1.8),Vector3(dir*.99,.46,-.3))
  box(car,Vector3(.08,.13,.18),mat(c("#ff2b3e"),.2,0,c("#ff2b3e"),1.5),Vector3(-dir*.99,.46,.3))
+ box(car,Vector3(1.2,.035,.07),mat(c("#fff4b8"),.3,0,c("#fff4b8"),.8),Vector3(-dir*1.35,.42,-.3))
+ box(car,Vector3(1.2,.035,.07),mat(c("#ff2b3e"),.3,0,c("#ff2b3e"),.7),Vector3(dir*1.35,.42,.3))
  car.position=Vector3(rng.randf_range(-17,17),0,-4.25 if dir==1 else -2.9)
  car.rotation_degrees.y=0 if dir==1 else 180
  car.set_meta("dir",dir); add_child(car); cars.append(car)
@@ -224,9 +239,11 @@ func spawn_customer() -> void:
  var count := clampi(3+day/2,3,6)
  var order:Array=[]
  for i in range(count): order.append(rng.randi_range(0,7))
- var shirt := Color8(rng.randi_range(50,220),rng.randi_range(50,170),rng.randi_range(70,220))
+ var critic: bool = rng.randf()<min(.18,.06+day*.015)
+ var shirt := Color8(242,201,76) if critic else Color8(rng.randi_range(50,220),rng.randi_range(50,170),rng.randi_range(70,220))
  var node := make_person(shirt,Color8(35,45,80)); node.position=Vector3(8.5,0,3.8); add_child(node)
- var cu := {"node":node,"order":order,"name":NAMES[idx],"ar":AR_NAMES[idx],"patience":24.0-day*1.1,"max_patience":24.0-day*1.1,"slot":customers.size()}
+ var patience := (24.0-day*1.1)*(.78 if critic else 1.0)
+ var cu := {"node":node,"order":order,"name":"Food Critic" if critic else NAMES[idx],"ar":"الناقد" if critic else AR_NAMES[idx],"critic":critic,"patience":patience,"max_patience":patience,"slot":customers.size()}
  customers.append(cu)
 
 func add_ingredient(i:int) -> void:
@@ -246,9 +263,9 @@ func serve_bowl() -> void:
  var want:Array=cu.order
  if bowl==want:
   served+=1; combo+=1
-  var pts := 60+int((cu.patience/cu.max_patience)*35)+combo*8
+  var pts := (60+int((cu.patience/cu.max_patience)*35)+combo*8)*(2 if cu.get("critic",false) else 1)
   score += pts
-  toast("برافو! +%d — كومبو x%d"%[pts,combo])
+  toast(("الناقد انبهر! +%d"%pts) if cu.get("critic",false) else ("برافو! +%d — كومبو x%d"%[pts,combo]))
   remove_customer(selected,true)
   if served>=quota: end_day()
  else:
@@ -319,8 +336,10 @@ func _process(delta:float) -> void:
  var t := Time.get_ticks_msec()/1000.0
  if running:
   elapsed += delta; spawn_timer-=delta
+  if not rush_warned and elapsed>DAY_LENGTH*.42:
+   rush_warned=true; rush_until=elapsed+14.0; spawn_customer(); spawn_customer(); toast("ساعة الذروة! زبائن كتير جايين")
   if spawn_timer<=0:
-   spawn_customer(); spawn_timer=max(2.8,6.0-day*.35)+rng.randf_range(0,1.2)
+   spawn_customer(); spawn_timer=(max(1.4,2.8-day*.15) if rush_until>elapsed else max(2.8,6.0-day*.35))+rng.randf_range(0,1.2)
   for i in range(customers.size()-1,-1,-1):
    var cu:Dictionary=customers[i]
    cu.patience-=delta
@@ -336,6 +355,11 @@ func _process(delta:float) -> void:
   var dir:int=car.get_meta("dir"); car.position.x += dir*delta*(3.4+day*.15)
   if car.position.x>18: car.position.x=-18
   if car.position.x<-18: car.position.x=18
+ for ped in walkers:
+  ped.position.x += float(ped.get_meta("speed"))*delta
+  ped.rotation_degrees.y=90 if float(ped.get_meta("speed"))>0 else -90
+  if ped.position.x>17: ped.position.x=-17
+  if ped.position.x<-17: ped.position.x=17
  for i in range(customers.size()):
   var cu:Dictionary=customers[i]; var target_x := -3.6+i*1.8
   cu.node.position.x += (target_x-cu.node.position.x)*delta*2.4
@@ -348,7 +372,8 @@ func _process(delta:float) -> void:
  for i in range(steam.size()-1,-1,-1):
   var p=steam[i]; var life:float=p.get_meta("life")-delta; p.set_meta("life",life); p.position.y+=delta*.9; p.scale*=1+delta*.9
   if life<=0: steam.remove_at(i); p.queue_free()
- camera.position.x=sin(t*.18)*.35
+ var radius := 12.8*cam_zoom
+ camera.position=Vector3(sin(cam_yaw)*radius+sin(t*.18)*.2,5.4+cam_pitch,cos(cam_yaw)*radius)
  camera.look_at(Vector3(0,1.35,0),Vector3.UP)
 
 func _unhandled_input(event:InputEvent) -> void:
@@ -359,3 +384,12 @@ func _unhandled_input(event:InputEvent) -> void:
   elif event.keycode==KEY_Q: selected=max(0,selected-1)
   elif event.keycode==KEY_E: selected=min(max(0,customers.size()-1),selected+1)
   elif event.keycode==KEY_W: selected=(selected+1)%max(1,customers.size())
+  elif event.keycode==KEY_LEFT: cam_yaw=clamp(cam_yaw+.10,-1.0,1.0)
+  elif event.keycode==KEY_RIGHT: cam_yaw=clamp(cam_yaw-.10,-1.0,1.0)
+  elif event.keycode==KEY_UP: cam_pitch=clamp(cam_pitch+.25,-1.0,2.0)
+  elif event.keycode==KEY_DOWN: cam_pitch=clamp(cam_pitch-.25,-1.0,2.0)
+  elif event.keycode==KEY_EQUAL: cam_zoom=clamp(cam_zoom-.06,.75,1.35)
+  elif event.keycode==KEY_MINUS: cam_zoom=clamp(cam_zoom+.06,.75,1.35)
+ if event is InputEventMouseMotion and (event.button_mask&MOUSE_BUTTON_MASK_LEFT):
+  cam_yaw=clamp(cam_yaw-event.relative.x*.004,-1.0,1.0)
+  cam_pitch=clamp(cam_pitch+event.relative.y*.012,-1.0,2.0)
