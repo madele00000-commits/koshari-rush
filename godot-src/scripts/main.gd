@@ -31,6 +31,7 @@ var quota := 6
 var combo := 0
 var elapsed := 0.0
 var spawn_timer := 0.0
+var steam_timer := 0.0
 var rush_warned := false
 var rush_until := 0.0
 var cam_yaw := 0.0
@@ -146,6 +147,8 @@ func build_buildings() -> void:
  box(self,Vector3(6.9,1.12,.14),signmat,Vector3(0,4.45,.62))
  label3d(self,"كشري التحرير",Vector3(0,4.52,.83),118,c("#fff1b8"))
  label3d(self,"KOSHARI RUSH 3D",Vector3(0,4.03,.84),42,c("#6ff4ff"))
+ label3d(self,"مكرونة • عدس • حمص",Vector3(-7.5,3.2,-7.85),54,c("#ffd166"))
+ label3d(self,"CAIRO STREET",Vector3(8.2,4.1,-7.85),48,c("#35f4ff"))
 
 func build_cart() -> void:
  var cart := Node3D.new(); cart.name="Cart"; add_child(cart)
@@ -370,6 +373,7 @@ func _process(delta:float) -> void:
  for ped in walkers:
   ped.position.x += float(ped.get_meta("speed"))*delta
   ped.rotation_degrees.y=90 if float(ped.get_meta("speed"))>0 else -90
+  ped.position.y=abs(sin(t*5.5+ped.position.z))*.025
   if ped.position.x>17: ped.position.x=-17
   if ped.position.x<-17: ped.position.x=17
  for i in range(customers.size()):
@@ -377,10 +381,16 @@ func _process(delta:float) -> void:
   cu.node.position.x += (target_x-cu.node.position.x)*delta*2.4
   cu.node.position.z += (3.6-cu.node.position.z)*delta*2.4
   cu.node.rotation_degrees.y=180+sin(t*2+i)*4
+  cu.node.position.y=abs(sin(t*4.5+i))*.035
  if customers.size():
   selected=clampi(selected,0,customers.size()-1)
   selection_ring.visible=true; selection_ring.position.x=customers[selected].node.position.x; selection_ring.position.z=customers[selected].node.position.z; selection_ring.scale=Vector3.ONE*(1+sin(t*5)*.08)
  else: selection_ring.visible=false
+ steam_timer-=delta
+ if steam_timer<=0:
+  steam_timer=.16
+  var pot := rng.randi_range(0,7)
+  spawn_puff(Vector3(-2.8+(pot%4)*1.85+rng.randf_range(-.08,.08),2.2,-.55+floor(pot/4)*.9),Color(.75,.82,1.0,.28))
  for i in range(steam.size()-1,-1,-1):
   var p=steam[i]; var life:float=p.get_meta("life")-delta; p.set_meta("life",life); p.position.y+=delta*.9; p.scale*=1+delta*.9
   if life<=0: steam.remove_at(i); p.queue_free()
