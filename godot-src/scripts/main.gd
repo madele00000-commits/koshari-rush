@@ -15,6 +15,11 @@ const AR_NAMES := ["ليلى","عمر","منى","كريم","سلمى","حسن","
 const DAY_LENGTH := 75.0
 
 var cairo_font: FontFile = preload("res://Cairo.ttf")
+var snd_scoop: AudioStream = preload("res://sfx/scoop.wav")
+var snd_success: AudioStream = preload("res://sfx/success.wav")
+var snd_error: AudioStream = preload("res://sfx/error.wav")
+var snd_bell: AudioStream = preload("res://sfx/bell.wav")
+var snd_street: AudioStream = preload("res://sfx/street.wav")
 var rng := RandomNumberGenerator.new()
 var running := false
 var started := false
@@ -224,8 +229,13 @@ func build_ui() -> void:
  var start := Button.new(); start.text="Start the Rush"; start.custom_minimum_size=Vector2(230,58); start.pressed.connect(start_game); vb.add_child(start); ui.start=start
  update_hud()
 
+func play_sound(stream:AudioStream, volume:=-8.0) -> void:
+ var p := AudioStreamPlayer.new(); p.stream=stream; p.volume_db=volume; add_child(p); p.play(); p.finished.connect(p.queue_free)
+
 func start_game() -> void:
  started=true; running=true; score=0; lives=3; served=0; quota=5+day; elapsed=0; combo=0; bowl.clear(); clear_customers(); ui.panel.hide(); toast("الليلة بدأت — جهز الكشري")
+ play_sound(snd_bell,-6)
+ var amb := AudioStreamPlayer.new(); amb.name="StreetAmbience"; amb.stream=snd_street; amb.volume_db=-23; add_child(amb); amb.finished.connect(amb.play); amb.play()
  for i in range(3): spawn_customer()
  update_hud()
 
@@ -251,6 +261,7 @@ func add_ingredient(i:int) -> void:
  if bowl.size()<9:
   bowl.append(i); update_bowl(); update_bowl_ui()
   spawn_puff(Vector3(-2.8+(i%4)*1.85,2.2,-.55+floor(i/4)*.9),INGREDIENTS[i].color)
+  play_sound(snd_scoop,-14)
 
 func clear_bowl() -> void:
  if not running: return
@@ -267,9 +278,10 @@ func serve_bowl() -> void:
   score += pts
   toast(("الناقد انبهر! +%d"%pts) if cu.get("critic",false) else ("برافو! +%d — كومبو x%d"%[pts,combo]))
   remove_customer(selected,true)
+  play_sound(snd_success,-9)
   if served>=quota: end_day()
  else:
-  combo=0; score=max(0,score-15); toast("الطلب غلط! راجع الترتيب")
+  combo=0; score=max(0,score-15); toast("الطلب غلط! راجع الترتيب"); play_sound(snd_error,-8)
  bowl.clear(); update_bowl(); update_bowl_ui(); update_hud(); render_orders()
 
 func remove_customer(index:int,happy:bool) -> void:
@@ -337,14 +349,14 @@ func _process(delta:float) -> void:
  if running:
   elapsed += delta; spawn_timer-=delta
   if not rush_warned and elapsed>DAY_LENGTH*.42:
-   rush_warned=true; rush_until=elapsed+14.0; spawn_customer(); spawn_customer(); toast("ساعة الذروة! زبائن كتير جايين")
+   rush_warned=true; rush_until=elapsed+14.0; spawn_customer(); spawn_customer(); toast("ساعة الذروة! زبائن كتير جايين"); play_sound(snd_bell,-10)
   if spawn_timer<=0:
    spawn_customer(); spawn_timer=(max(1.4,2.8-day*.15) if rush_until>elapsed else max(2.8,6.0-day*.35))+rng.randf_range(0,1.2)
   for i in range(customers.size()-1,-1,-1):
    var cu:Dictionary=customers[i]
    cu.patience-=delta
    if cu.patience<=0:
-    lives-=1; combo=0; toast("زبون زعلان مشي!"); remove_customer(i,false)
+    lives-=1; combo=0; toast("زبون زعلان مشي!"); play_sound(snd_error,-10); remove_customer(i,false)
     if lives<=0: game_over()
   if running and elapsed>=DAY_LENGTH:
    if served>=quota: end_day()
