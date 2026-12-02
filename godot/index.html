@@ -38,7 +38,7 @@ body {
 }
 
 #status {
-	background-color: #242424;
+	background: radial-gradient(circle at 50% 35%, #17264c 0%, #070b18 52%, #03050b 100%);
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
@@ -75,6 +75,50 @@ body {
 	text-align: center;
 	z-index: 1;
 }
+
+#loading-brand {
+	color: #ffd166;
+	font-family: Cairo, system-ui, sans-serif;
+	font-size: clamp(2.2rem, 7vw, 5rem);
+	font-weight: 900;
+	letter-spacing: .02em;
+	text-shadow: 0 0 24px rgba(255, 177, 0, .8), 0 0 70px rgba(53, 244, 255, .32);
+	margin-bottom: .3rem;
+}
+#loading-subtitle {
+	color: #78efff;
+	font-family: system-ui, sans-serif;
+	font-size: clamp(.85rem, 2vw, 1.2rem);
+	letter-spacing: .18em;
+	text-transform: uppercase;
+	margin-bottom: 2rem;
+}
+#status-splash { display: none; }
+#status-progress {
+	width: min(460px, 72vw);
+	height: 14px;
+	border-radius: 999px;
+	overflow: hidden;
+	border: 1px solid rgba(53,244,255,.5);
+	box-shadow: 0 0 22px rgba(53,244,255,.25);
+}
+#status-progress::-webkit-progress-bar { background: rgba(255,255,255,.08); }
+#status-progress::-webkit-progress-value { background: linear-gradient(90deg,#ff9f1c,#ff2f95,#35f4ff); }
+#back-link {
+	position: fixed;
+	right: 14px;
+	bottom: 12px;
+	z-index: 5;
+	color: rgba(255,255,255,.78);
+	background: rgba(4,8,18,.55);
+	border: 1px solid rgba(255,255,255,.16);
+	border-radius: 999px;
+	padding: 7px 12px;
+	font: 13px system-ui, sans-serif;
+	text-decoration: none;
+	backdrop-filter: blur(8px);
+}
+#back-link:hover { color: #fff; border-color: rgba(53,244,255,.65); }
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -90,6 +134,8 @@ body {
 		</noscript>
 
 		<div id="status">
+			<div id="loading-brand">كشري رش 3D</div>
+			<div id="loading-subtitle">Godot Cairo Street Edition</div>
 			<img id="status-splash" src="index.png" alt="">
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
@@ -194,6 +240,7 @@ const engine = new Engine(GODOT_CONFIG);
 	}
 }());
 		</script>
+			<a id="back-link" href="../index.html">Three.js edition</a>
 	</body>
 </html>
 
