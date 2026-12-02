@@ -1,13 +1,40 @@
-# Koshari Rush
+# Koshari Rush 3D
 
-A chaotic, fast-paced Egyptian street-food restaurant game. You run a koshari cart in the heart of Cairo — rice, lentils, pasta, crispy onions, and that secret garlic sauce — while waves of hungry customers flood in during the lunch rush.
+A chaotic, fast-paced Egyptian street-food restaurant game rebuilt as a cinematic 3D browser experience. You run a neon koshari cart in a living Cairo street — rice, lentils, pasta, crispy onions, garlic dakka, and shatta — while waves of hungry customers flood in during the night rush.
+
+![Koshari Rush 3D gameplay](screenshot.jpg)
+
+## Play
+
+**Live:** https://madele00000-commits.github.io/koshari-rush/
+
+- `Koshari Rush 3D` is the main `index.html` experience.
+- The original 2D prototype remains available at [`classic.html`](classic.html).
 
 ## The Game
 
-- **Cook & assemble** Egypt's most iconic street dish under time pressure — every order is a different combination
-- **Manage the chaos**: impatient customers, ingredients running out, surprise rushes, the occasional food critic
-- **Upgrade your cart** into a restaurant chain across Cairo's neighborhoods — from a street cart in Sayeda Zeinab to a flagship store in Zamalek
-- **Authentic Cairo vibes**: honking traffic, street calls, pixel-art koshari that makes you hungry
+- **Cook & assemble** Egypt's most iconic street dish under time pressure — every order is a layered sequence
+- **Read the customer**, click or tap ingredient pots in the exact order, then serve before patience runs out
+- **Manage the chaos**: impatient customers, tips for fast service, hearts, quotas, and escalating days
+- **Authentic Cairo vibes**: neon Arabic signs, traffic, pedestrians, streetlights, steam, dust, honks, and a living night market
+- **Browser-native 3D**: no installs, no build step, playable anywhere GitHub Pages works
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Click / tap ingredient pots or bottom buttons | Add a layer |
+| `1`–`8` | Add ingredients by keyboard |
+| Click a customer or press `Q/W/E` | Select a waiting customer |
+| `Space` or the bell | Serve the bowl |
+| `Backspace` / `Delete` | Clear the bowl |
+
+## Tech
+
+- Three.js WebGL, vendored locally for reliable GitHub Pages deployment
+- ACES tone mapping, bloom post-processing, soft shadows, fog, emissive signage, particles, animated traffic and pedestrians
+- Procedural low-poly Cairo city, cart, customers, signage, textures, and audio — no external game assets required
+- Adaptive rendering quality for smoother play on weaker devices
 
 ## Status
 
@@ -15,8 +42,4 @@ In active development for the **Ultimate AI Game Hackathon** (Jan 2026). Target 
 
 ## Built with AI
 
-The entire game — design, code, art direction, balancing, and QA — is being built with autonomous AI agents, documenting the process publicly.
-
-## Tech
-
-Browser-native (HTML5/Canvas/TypeScript). No installs — play in your browser.
+The game — design, code, art direction, balancing, and QA — is being built with autonomous AI agents, documenting the process publicly.
