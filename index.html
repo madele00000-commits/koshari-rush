@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Koshari Rush</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: #1a120b; color: #f5e6d0; overflow-x: hidden; user-select: none; }
+  #wrap { max-width: 900px; margin: 0 auto; padding: 10px; }
+  header { text-align: center; padding: 8px; }
+  h1 { color: #ff9f1c; font-size: 2em; text-shadow: 2px 2px 0 #7c3f00; }
+  .sub { color: #c9a227; font-size: .85em; }
+  #hud { display: flex; justify-content: space-around; background: #2c1e10; border-radius: 10px; padding: 8px; margin: 8px 0; font-size: 1.1em; flex-wrap: wrap; gap: 4px; }
+  .hud-item b { color: #ffbf40; }
+  #game { display: flex; gap: 10px; flex-wrap: wrap; }
+  #left { flex: 1.2; min-width: 300px; }
+  #right { flex: 1; min-width: 260px; }
+  .panel { background: #2c1e10; border-radius: 10px; padding: 10px; height: 100%; }
+  .panel h2 { font-size: 1em; color: #ff9f1c; margin-bottom: 8px; }
+  #customers { display: flex; gap: 8px; min-height: 200px; align-items: flex-end; justify-content: center; flex-wrap: wrap; }
+  .customer { text-align: center; transition: transform .2s; }
+  .customer .face { font-size: 48px; }
+  .customer .bubble { background: #fff; color: #222; border-radius: 8px; padding: 5px 7px; font-size: 11px; max-width: 120px; margin-bottom: 4px; position: relative; }
+  .customer .bubble:after { content: ''; position: absolute; bottom: -8px; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top-color: #fff; }
+  .customer .patience { height: 5px; background: #444; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  .customer .patience div { height: 100%; background: #2ec4b6; transition: width .3s linear; }
+  .customer.impatient .patience div { background: #e71d36; }
+  #plate { background: #3d2c18; border-radius: 10px; padding: 10px; margin-top: 10px; text-align: center; }
+  #bowl { width: 130px; height: 90px; margin: 6px auto; border-radius: 8px 8px 60px 60px; background: #eee; position: relative; overflow: hidden; border: 3px solid #bbb; display: flex; flex-direction: column-reverse; }
+  .layer { width: 100%; transition: height .3s; }
+  #plate-layers { font-size: 12px; min-height: 34px; color: #ffe8c2; }
+  #ingredients { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .ing { background: #4a3520; border: 2px solid #6b4e2a; border-radius: 10px; padding: 10px 6px; cursor: pointer; text-align: center; font-size: .95em; transition: all .12s; color: #f5e6d0; }
+  .ing:hover { background: #5d4527; transform: scale(1.04); }
+  .ing:active { transform: scale(.96); }
+  .ing .emoji { font-size: 26px; display: block; }
+  #actions { display: flex; gap: 8px; margin-top: 10px; }
+  #serve, #clear { flex: 1; padding: 12px; border: none; border-radius: 10px; font-size: 1.05em; font-weight: bold; cursor: pointer; }
+  #serve { background: #2ec4b6; color: #06231f; }
+  #serve:hover { background: #3edccc; }
+  #clear { background: #6b4e2a; color: #f5e6d0; }
+  #msg { text-align: center; min-height: 26px; margin: 6px; font-weight: bold; }
+  .good { color: #2ec4b6; }
+  .bad { color: #e71d36; }
+  #overlay { position: fixed; inset: 0; background: rgba(10,6,2,.92); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  #overlay .card { background: #2c1e10; border: 3px solid #ff9f1c; border-radius: 16px; padding: 30px; text-align: center; max-width: 480px; }
+  #overlay h1 { margin-bottom: 10px; }
+  #overlay p { margin: 8px 0; line-height: 1.5; color: #e8d5b7; }
+  #start-btn { margin-top: 16px; padding: 14px 40px; font-size: 1.2em; background: #ff9f1c; color: #2c1e10; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; }
+  #start-btn:hover { background: #ffbf40; }
+  .hidden { display: none !important; }
+  #combo-hint { font-size: 11px; color: #a8895c; margin-top: 6px; }
+  footer { text-align: center; font-size: 11px; color: #7a6248; margin-top: 12px; }
+  footer a { color: #c9a227; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <h1>🍛 Koshari Rush</h1>
+    <div class="sub">Cairo's craziest street-food cart — built with AI</div>
+  </header>
+  <div id="hud">
+    <div class="hud-item">Score <b id="score">0</b></div>
+    <div class="hud-item">Day <b id="day">1</b></div>
+    <div class="hud-item">Served <b id="served">0</b>/<span id="quota">6</span></div>
+    <div class="hud-item">❤️ <b id="lives">3</b></div>
+    <div class="hud-item">⏱ <b id="clock">0</b></div>
+  </div>
+  <div id="msg"></div>
+  <div id="game">
+    <div id="left"><div class="panel">
+      <h2>🧍 Customers</h2>
+      <div id="customers"></div>
+      <div id="plate">
+        <h2>🍽 Your Bowl</h2>
+        <div id="bowl"></div>
+        <div id="plate-layers">empty — click ingredients to build the order</div>
+      </div>
+    </div></div>
+    <div id="right"><div class="panel">
+      <h2>🥘 Ingredients (click in order!)</h2>
+      <div id="ingredients"></div>
+      <div id="actions">
+        <button id="serve">SERVE! 🔥</button>
+        <button id="clear">Clear 🗑</button>
+      </div>
+      <div id="combo-hint">Tip: koshari is layered bottom-to-top. Read the customer's order carefully!</div>
+    </div></div>
+  </div>
+  <footer>Open source — <a href="https://github.com/madele00000-commits/koshari-rush">github.com/madele00000-commits/koshari-rush</a> — built for the Ultimate AI Game Hackathon</footer>
+</div>
+<div id="overlay">
+  <div class="card">
+    <h1>🍛 Koshari Rush</h1>
+    <p id="overlay-text">You run a koshari cart in Cairo. Hungry customers arrive with orders — build each bowl <b>layer by layer, in the exact order they ask</b>, and serve before their patience runs out!<br><br>✅ Correct bowl = coins + happy customer<br>❌ Wrong bowl or timeout = lose a heart<br><br>Survive the lunch rush. إيه جاهز؟</p>
+    <button id="start-btn">Start Day 1 🌅</button>
+  </div>
+</div>
+<script>
+const INGREDIENTS = [
+  { id: 'rice',     name: 'Rice',           emoji: '🍚', color: '#f5f0e1' },
+  { id: 'lentils',  name: 'Lentils',        emoji: '🟤', color: '#8b5e34' },
+  { id: 'pasta',    name: 'Macaroni',       emoji: '🍝', color: '#f0d264' },
+  { id: 'chickpeas',name: 'Chickpeas',      emoji: '🫘', color: '#d9b380' },
+  { id: 'sauce',    name: 'Tomato Sauce',   emoji: '🥫', color: '#c0392b' },
+  { id: 'onions',   name: 'Crispy Onions',  emoji: '🧅', color: '#e8a33d' },
+  { id: 'garlic',   name: 'Garlic Dakka',   emoji: '🧄', color: '#efe6c8' },
+  { id: 'shatta',   name: 'Shatta (hot!)',  emoji: '🌶', color: '#e71d36' },
+];
+const FACES = ['🧔','👩','👴','🧕','👦','👵','🧑','👱‍♀️'];
+const state = { score: 0, day: 1, lives: 3, served: 0, quota: 6, customers: [], bowl: [], running: false, t0: 0, dayLen: 60 };
+
+const $ = id => document.getElementById(id);
+const ingDiv = $('ingredients');
+INGREDIENTS.forEach(i => {
+  const b = document.createElement('button');
+  b.className = 'ing';
+  b.innerHTML = `<span class="emoji">${i.emoji}</span>${i.name}`;
+  b.onclick = () => addLayer(i);
+  ingDiv.appendChild(b);
+});
+
+function addLayer(ing) {
+  if (!state.running) return;
+  if (state.bowl.length >= 6) { flash('Bowl is full! Serve or clear.', 'bad'); return; }
+  state.bowl.push(ing);
+  renderBowl();
+}
+function renderBowl() {
+  const bowl = $('bowl');
+  bowl.innerHTML = '';
+  state.bowl.forEach(ing => {
+    const d = document.createElement('div');
+    d.className = 'layer';
+    d.style.background = ing.color;
+    d.style.height = (90 / 6) + 'px';
+    bowl.appendChild(d);
+  });
+  $('plate-layers').textContent = state.bowl.length ? state.bowl.map(i => i.name).join(' → ') : 'empty — click ingredients to build the order';
+}
+$('clear').onclick = () => { state.bowl = []; renderBowl(); };
+
+function makeOrder() {
+  const base = ['rice','lentils','pasta'];
+  const extras = ['chickpeas','sauce','onions','garlic','shatta'];
+  const n = 3 + Math.floor(Math.random() * 3); // 3-5 layers
+  const order = base.slice(0, Math.min(n, 3)).slice();
+  while (order.length < n) order.push(extras[Math.floor(Math.random() * extras.length)]);
+  return order.map(id => INGREDIENTS.find(i => i.id === id));
+}
+function spawnCustomer() {
+  if (state.customers.length >= 3) return;
+  const order = makeOrder();
+  const patience = Math.max(14, 26 - state.day * 2) * 1000;
+  state.customers.push({ order, face: FACES[Math.floor(Math.random() * FACES.length)], patience, born: Date.now(), el: null });
+}
+function renderCustomers() {
+  const c = $('customers');
+  c.innerHTML = '';
+  state.customers.forEach((cu, idx) => {
+    const div = document.createElement('div');
+    div.className = 'customer';
+    const left = cu.patience - (Date.now() - cu.born);
+    const pct = Math.max(0, left / cu.patience * 100);
+    if (pct < 35) div.classList.add('impatient');
+    div.innerHTML = `<div class="bubble">${cu.order.map(i => i.emoji).join('')}</div>
+      <div class="face">${cu.face}</div>
+      <div class="patience"><div style="width:${pct}%"></div></div>`;
+    div.onclick = () => selectCustomer(idx);
+    if (state.selected === idx) div.style.transform = 'scale(1.15)';
+    c.appendChild(div);
+  });
+}
+let state_selected_init = false;
+function selectCustomer(idx) { state.selected = idx; }
+
+$('serve').onclick = () => {
+  if (!state.running) return;
+  if (!state.customers.length) return;
+  const idx = state.selected != null && state.customers[state.selected] ? state.selected : 0;
+  const cu = state.customers[idx];
+  const want = cu.order.map(i => i.id).join(',');
+  const got = state.bowl.map(i => i.id).join(',');
+  if (want === got) {
+    const tip = Math.round((cu.patience - (Date.now() - cu.born)) / cu.patience * 20);
+    const pts = 50 + tip;
+    state.score += pts;
+    state.served++;
+    flash(`Perfect koshari! +${pts} (tip +${tip}) 😋`, 'good');
+    state.customers.splice(idx, 1);
+    state.selected = null;
+    state.bowl = [];
+    renderBowl();
+  } else {
+    flash('Wrong order! The customer refuses it 😤', 'bad');
+    state.bowl = [];
+    renderBowl();
+    state.score = Math.max(0, state.score - 10);
+  }
+  updateHUD();
+};
+
+function flash(t, cls) { const m = $('msg'); m.textContent = t; m.className = cls; setTimeout(() => { m.textContent = ''; m.className = ''; }, 2200); }
+function updateHUD() {
+  $('score').textContent = state.score;
+  $('day').textContent = state.day;
+  $('served').textContent = state.served;
+  $('quota').textContent = state.quota;
+  $('lives').textContent = state.lives;
+}
+function loop() {
+  if (!state.running) return;
+  const now = Date.now();
+  const elapsed = (now - state.t0) / 1000;
+  $('clock').textContent = Math.max(0, Math.ceil(state.dayLen - elapsed)) + 's';
+  // spawn
+  if (Math.random() < 0.012 + state.day * 0.004) spawnCustomer();
+  if (!state.customers.length && Math.random() < 0.05) spawnCustomer();
+  // timeouts
+  for (let i = state.customers.length - 1; i >= 0; i--) {
+    if (now - state.customers[i].born > state.customers[i].patience) {
+      state.customers.splice(i, 1);
+      state.lives--;
+      state.selected = null;
+      flash('A customer left angry! 💢 -1 heart', 'bad');
+      updateHUD();
+      if (state.lives <= 0) return gameOver();
+    }
+  }
+  renderCustomers();
+  if (elapsed >= state.dayLen) return endDay();
+  requestAnimationFrame(loop);
+}
+function endDay() {
+  state.running = false;
+  if (state.served >= state.quota) {
+    state.day++;
+    state.quota = 5 + state.day * 2;
+    state.dayLen = 55 + state.day * 5;
+    showOverlay(`Day complete! 🎉 Score: ${state.score}<br><br>The word is spreading through Cairo — tomorrow will be busier. Day ${state.day} quota: ${state.quota} customers.`, `Start Day ${state.day} 🌅`, startDay);
+  } else {
+    showOverlay(`The rush ended but you only served ${state.served}/${state.quota} 😔<br>Score: ${state.score}<br><br>Try the day again!`, 'Retry Day 💪', startDay);
+  }
+}
+function gameOver() {
+  state.running = false;
+  showOverlay(`Game Over! 😵<br><br>Final score: <b>${state.score}</b> over ${state.day} day(s).<br>The cart is closed... for now.`, 'Play Again 🔄', () => {
+    state.score = 0; state.day = 1; state.lives = 3; state.quota = 6; state.dayLen = 60;
+    startDay();
+  });
+}
+function startDay() {
+  $('overlay').classList.add('hidden');
+  state.customers = [];
+  state.bowl = [];
+  state.served = 0;
+  state.selected = null;
+  state.running = true;
+  state.t0 = Date.now();
+  renderBowl();
+  updateHUD();
+  spawnCustomer(); spawnCustomer();
+  requestAnimationFrame(loop);
+}
+function showOverlay(html, btnText, cb) {
+  $('overlay').classList.remove('hidden');
+  $('overlay-text').innerHTML = html;
+  const b = $('start-btn');
+  b.textContent = btnText;
+  b.onclick = cb;
+}
+$('start-btn').onclick = startDay;
+</script>
+</body>
+</html>
