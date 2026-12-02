@@ -4,12 +4,17 @@ A chaotic, fast-paced Egyptian street-food restaurant game rebuilt as a cinemati
 
 ![Koshari Rush 3D gameplay](screenshot.jpg)
 
+![Godot engine edition](godot-gameplay.jpg)
+
 ## Play
 
 **Live:** https://madele00000-commits.github.io/koshari-rush/
 
+**Godot engine edition:** https://madele00000-commits.github.io/koshari-rush/godot/
+
 - `Koshari Rush 3D` is the main `index.html` experience.
 - The original 2D prototype remains available at [`classic.html`](classic.html).
+- `godot/` contains the exported Godot 4 Web build; editable project source is in `godot-src/`.
 
 ## The Game
 
